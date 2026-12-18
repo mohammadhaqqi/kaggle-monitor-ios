@@ -60,8 +60,8 @@ struct KaggleProvider: AppIntentTimelineProvider {
         }
         if accounts.isEmpty { return KaggleEntry(date: Date(), snapshot: nil) }
 
-        var results: [(Int, String, AccData)] = []
-        await withTaskGroup(of: (Int, String, AccData).self) { group in
+        var results: [(Int, String, AccountData)] = []
+        await withTaskGroup(of: (Int, String, AccountData).self) { group in
             for a in accounts {
                 group.addTask { (a.0, a.2, await KaggleAPI.checkAccount(label: a.2, token: a.1)) }
             }
@@ -71,7 +71,7 @@ struct KaggleProvider: AppIntentTimelineProvider {
         return KaggleEntry(date: Date(), snapshot: Self.makeSnapshot(results))
     }
 
-    private static func makeSnapshot(_ results: [(Int, String, AccData)]) -> WidgetSnapshot {
+    private static func makeSnapshot(_ results: [(Int, String, AccountData)]) -> WidgetSnapshot {
         var running = 0, queued = 0, done = 0, failed = 0
         var gpu = 0.0
         var rows: [WidgetRow] = []
