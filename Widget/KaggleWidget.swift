@@ -28,7 +28,7 @@ struct KaggleProvider: TimelineProvider {
     }
 }
 
-private func tint(_ kind: String) -> Color {
+private func kindColor(_ kind: String) -> Color {
     switch kind {
     case "run": return Theme.run
     case "queue": return Theme.queue
@@ -39,7 +39,7 @@ private func tint(_ kind: String) -> Color {
 }
 
 private func ageText(_ d: Date) -> String {
-    d == .distantPast ? "not checked yet" : (Fmt.age(d) == "now" ? "just now" : "\(Fmt.age(d)) ago")
+    d == .distantPast ? "not checked yet" : (Fmt.ago(d) == "now" ? "just now" : "\(Fmt.ago(d)) ago")
 }
 
 struct KaggleWidgetView: View {
@@ -87,10 +87,10 @@ struct KaggleWidgetView: View {
 
     private func row(_ r: WidgetRow) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(tint(r.kind)).frame(width: 7, height: 7)
+            Circle().fill(kindColor(r.kind)).frame(width: 7, height: 7)
             Text("#\(r.id)").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
             if !r.label.isEmpty {
-                Text(r.label).font(.caption2.bold()).foregroundStyle(tint(r.kind))
+                Text(r.label).font(.caption2.bold()).foregroundStyle(kindColor(r.kind))
             }
             Spacer(minLength: 4)
             if let g = r.gpuLeft {
