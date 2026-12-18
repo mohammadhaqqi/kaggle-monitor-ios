@@ -3,6 +3,7 @@ import Foundation
 /// What the app tells the widget. Only numbers and states, never tokens.
 struct WidgetRow: Codable, Identifiable, Equatable {
     var id: Int            // account number
+    var name: String? = nil  // optional name typed in the widget settings
     var kind: String       // run, queue, ok, fail or idle
     var label: String      // "▶ RUN", "⏸ QUEUE", "✓ DONE", "✕ ERROR" ...
     var gpuLeft: Double?

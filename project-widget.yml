@@ -1,6 +1,5 @@
-# The same app PLUS a home-screen widget. The widget shares its numbers with the app through an App Group,
-# so this build carries entitlements (added as an ad-hoc signature in CI) for Sideloadly to pick up.
-# Whether a free Apple ID can provision the App Group is the open question this build tests.
+# The same app PLUS a home-screen widget. A free Apple ID can't provision an App Group, so the widget
+# asks Kaggle itself with a token pasted in the widget's own settings.
 name: KaggleMonitorWidget
 options:
   bundleIdPrefix: app.kagglemonitor
@@ -22,11 +21,6 @@ targets:
     dependencies:
       - target: KaggleWidget
         embed: true
-    entitlements:
-      path: Entitlements/App.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.app.kagglemonitor.s7k2
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kagglemonitor
@@ -58,11 +52,7 @@ targets:
       - path: Shared
       - path: Sources/KaggleMonitor/Models.swift
       - path: Sources/KaggleMonitor/Theme.swift
-    entitlements:
-      path: Entitlements/Widget.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.app.kagglemonitor.s7k2
+      - path: Sources/KaggleMonitor/KaggleAPI.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kagglemonitor.widget

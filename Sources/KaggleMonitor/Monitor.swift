@@ -107,7 +107,6 @@ final class Monitor: ObservableObject {
         if let known { save("known", known) }
         if let lastFull { defaults.set(lastFull, forKey: "lastFull") }
         syncBadge()
-        pushWidget()
     }
 
     // MARK: Widget
@@ -121,10 +120,21 @@ final class Monitor: ObservableObject {
         return items.contains { $0.hasSuffix(".appex") }
     }
 
-    /// Whether the phone let this app share data with its widget (App Group).
+    /// A free Apple ID can't share data between the app and its widget, so each widget asks Kaggle itself.
     var widgetStatus: String {
-        if !widgetBuiltIn { return "Not in this build" }
-        return AppGroup.isAvailable ? "Sharing data with the widget" : "App Group not granted"
+        widgetBuiltIn ? "Included" : "Not in this build"
+    }
+
+    /// Puts a saved token on the clipboard for two minutes (this iPhone only, not shared to other devices),
+    /// so it can be pasted into the widget's settings.
+    func copyTokenForWidget(_ id: Int) {
+        guard let t = Keychain.get(id) else { return }
+        #if canImport(UIKit)
+        UIPasteboard.general.setItems(
+            [["public.utf8-plain-text": t]],
+            options: [.expirationDate: Date().addingTimeInterval(120), .localOnly: true]
+        )
+        #endif
     }
 
     func widgetSnapshot() -> WidgetSnapshot {

@@ -1,30 +1,117 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
-// The widget only draws what the app saved in the shared App Group. It never sees a token.
+// A free Apple ID can't give the app and its widget a shared App Group, so the widget cannot read the app's data.
+// Instead it asks Kaggle itself, with the API token(s) you paste into the widget's own settings
+// (press and hold the widget, then Edit Widget). Up to three accounts. The token stays on this iPhone.
+
+struct KaggleWidgetIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Kaggle accounts"
+    static let description = IntentDescription("Paste the API token of up to three of your accounts. The widget asks Kaggle itself.")
+
+    @Parameter(title: "Token 1") var token1: String?
+    @Parameter(title: "Name 1 (optional)") var name1: String?
+    @Parameter(title: "Token 2") var token2: String?
+    @Parameter(title: "Name 2 (optional)") var name2: String?
+    @Parameter(title: "Token 3") var token3: String?
+    @Parameter(title: "Name 3 (optional)") var name3: String?
+}
 
 struct KaggleEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot?
-    let sharingWorks: Bool
 }
 
-struct KaggleProvider: TimelineProvider {
+private func widgetCleanToken(_ s: String) -> String {
+    let raw = s.trimmingCharacters(in: .whitespacesAndNewlines)
+    if raw.hasPrefix("{"), let d = raw.data(using: .utf8),
+       let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let key = j["key"] as? String {
+        return key.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    return String(raw.filter { !$0.isWhitespace })
+}
+
+struct KaggleProvider: AppIntentTimelineProvider {
+    typealias Intent = KaggleWidgetIntent
+    typealias Entry = KaggleEntry
+
     func placeholder(in context: Context) -> KaggleEntry {
-        KaggleEntry(date: Date(), snapshot: .sample, sharingWorks: true)
+        KaggleEntry(date: Date(), snapshot: .sample)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (KaggleEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : current())
+    func snapshot(for configuration: KaggleWidgetIntent, in context: Context) async -> KaggleEntry {
+        context.isPreview ? placeholder(in: context) : await load(configuration)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<KaggleEntry>) -> Void) {
-        // The app asks for a reload whenever it has new numbers; this is just the fallback refresh.
-        completion(Timeline(entries: [current()], policy: .after(Date().addingTimeInterval(15 * 60))))
+    func timeline(for configuration: KaggleWidgetIntent, in context: Context) async -> Timeline<KaggleEntry> {
+        let entry = await load(configuration)
+        return Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(15 * 60)))
     }
 
-    private func current() -> KaggleEntry {
-        KaggleEntry(date: Date(), snapshot: AppGroup.load(), sharingWorks: AppGroup.isAvailable)
+    private func load(_ c: KaggleWidgetIntent) async -> KaggleEntry {
+        var accounts: [(Int, String, String)] = []   // number, token, name
+        let wanted: [(Int, String?, String?)] = [(1, c.token1, c.name1), (2, c.token2, c.name2), (3, c.token3, c.name3)]
+        for item in wanted {
+            let token = widgetCleanToken(item.1 ?? "")
+            if token.count >= 20 {
+                accounts.append((item.0, token, (item.2 ?? "").trimmingCharacters(in: .whitespaces)))
+            }
+        }
+        if accounts.isEmpty { return KaggleEntry(date: Date(), snapshot: nil) }
+
+        var results: [(Int, String, AccData)] = []
+        await withTaskGroup(of: (Int, String, AccData).self) { group in
+            for a in accounts {
+                group.addTask { (a.0, a.2, await KaggleAPI.checkAccount(label: a.2, token: a.1)) }
+            }
+            for await r in group { results.append(r) }
+        }
+        results.sort { $0.0 < $1.0 }
+        return KaggleEntry(date: Date(), snapshot: Self.makeSnapshot(results))
+    }
+
+    private static func makeSnapshot(_ results: [(Int, String, AccData)]) -> WidgetSnapshot {
+        var running = 0, queued = 0, done = 0, failed = 0
+        var gpu = 0.0
+        var rows: [WidgetRow] = []
+        for (n, name, a) in results {
+            let c = Status.counts(a.kernels)
+            running += c.running
+            queued += c.queued
+            gpu += a.gpu?.left ?? 0
+            var kind = "idle"
+            var label = ""
+            if a.error != nil && a.gpu == nil {
+                kind = "fail"
+                label = "⚠ error"
+            } else if c.running > 0 {
+                kind = "run"
+                label = c.running > 1 ? "▶ \(c.running) RUN" : "▶ RUN"
+            } else if c.queued > 0 {
+                kind = "queue"
+                label = "⏸ QUEUE"
+            } else if let k = a.kernels.first, let t = k.lastRun, Date().timeIntervalSince(t) < 24 * 3600 {
+                // nothing running: show how the latest notebook ended, if that was in the last day
+                if k.status == "COMPLETE" {
+                    kind = "ok"
+                    label = "✓ DONE"
+                    done += 1
+                } else if k.status == "ERROR" {
+                    kind = "fail"
+                    label = "✕ ERROR"
+                    failed += 1
+                } else if k.status.hasPrefix("CANCEL") {
+                    kind = "fail"
+                    label = "■ STOP"
+                    failed += 1
+                }
+            }
+            rows.append(WidgetRow(id: n, name: name.isEmpty ? nil : name, kind: kind, label: label,
+                                  gpuLeft: a.gpu?.left, gpuTotal: a.gpu?.total))
+        }
+        return WidgetSnapshot(running: running, queued: queued, done: done, failed: failed,
+                              gpuLeft: gpu, rows: rows, updated: Date())
     }
 }
 
@@ -61,15 +148,12 @@ struct KaggleWidgetView: View {
         }
     }
 
-    // ---- no data yet: say why, so the problem is visible
+    // ---- no token yet: say what to do
     private var empty: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("KAGGLE").font(.caption.bold()).foregroundStyle(Theme.kaggle)
-            Text(entry.sharingWorks ? "Open the app once" : "No shared data")
-                .font(.headline)
-            Text(entry.sharingWorks
-                 ? "The widget fills in after the app checks your accounts."
-                 : "The App Group was not granted to this copy of the app.")
+            Text("Add a token").font(.headline)
+            Text("Press and hold this widget, tap Edit Widget and paste a token. In the app: Settings, Widgets, Copy a token.")
                 .font(.caption2)
                 .foregroundStyle(Theme.muted)
         }
@@ -88,7 +172,7 @@ struct KaggleWidgetView: View {
     private func row(_ r: WidgetRow) -> some View {
         HStack(spacing: 6) {
             Circle().fill(kindColor(r.kind)).frame(width: 7, height: 7)
-            Text("#\(r.id)").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+            Text(r.name ?? "#\(r.id)").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
             if !r.label.isEmpty {
                 Text(r.label).font(.caption2.bold()).foregroundStyle(kindColor(r.kind))
             }
@@ -140,7 +224,6 @@ struct KaggleWidgetView: View {
             .frame(maxWidth: 110, alignment: .leading)
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(s.rows.prefix(4))) { row($0) }
-                if s.rows.isEmpty { Text("No accounts ticked").font(.caption).foregroundStyle(Theme.muted) }
                 Spacer(minLength: 0)
                 Text(ageText(s.updated)).font(.caption2).foregroundStyle(Theme.muted)
             }
@@ -160,7 +243,6 @@ struct KaggleWidgetView: View {
             }
             Divider()
             ForEach(Array(s.rows.prefix(9))) { row($0) }
-            if s.rows.isEmpty { Text("No accounts ticked").font(.caption).foregroundStyle(Theme.muted) }
             Spacer(minLength: 0)
         }
     }
@@ -195,12 +277,14 @@ struct KaggleWidgetView: View {
 
 struct KaggleStatusWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "KaggleStatus", provider: KaggleProvider()) { entry in
+        // The kind has a new name: the earlier version (no token) used "KaggleStatus". Remove that old widget
+        // from the Home Screen and add this one.
+        AppIntentConfiguration(kind: "KaggleStatusToken", intent: KaggleWidgetIntent.self, provider: KaggleProvider()) { entry in
             KaggleWidgetView(entry: entry)
                 .containerBackground(for: .widget) { Theme.card }
         }
         .configurationDisplayName("Kaggle Monitor")
-        .description("Running notebooks, GPU hours left and your ticked accounts.")
+        .description("Running notebooks and GPU hours left. Add a token in Edit Widget.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
                             .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }

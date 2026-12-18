@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var m: Monitor
     @Environment(\.dismiss) private var dismiss
+    @State private var copied: Int?
 
     private struct Gap: Identifiable {
         let value: Double
@@ -62,16 +63,33 @@ struct SettingsView: View {
 
                 Section {
                     HStack {
-                        Text("Widget data")
+                        Text("Widget")
                         Spacer()
                         Text(m.widgetStatus)
-                            .foregroundStyle(m.widgetStatus.hasPrefix("Sharing") ? Theme.run : Theme.muted)
+                            .foregroundStyle(m.widgetBuiltIn ? Theme.run : Theme.muted)
                     }
-                    Button("Update widgets now") { m.pushWidget(force: true) }
+                    if m.widgetBuiltIn {
+                        Menu {
+                            ForEach(m.accounts) { a in
+                                Button("Account \(a.id)") {
+                                    m.copyTokenForWidget(a.id)
+                                    copied = a.id
+                                }
+                            }
+                        } label: {
+                            Label("Copy a token for the widget", systemImage: "doc.on.doc")
+                        }
+                        if let c = copied {
+                            Text("Account \(c)'s token is on the clipboard for 2 minutes. Press and hold the widget, tap Edit Widget, then paste it in Token 1.")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.run)
+                        }
+                        Button("Refresh widgets now") { m.pushWidget(force: true) }
+                    }
                 } header: {
                     Text("Widgets")
                 } footer: {
-                    Text("To add one: press and hold the Home Screen, tap +, search Kaggle Monitor. The widget shows the numbers from the app's last check, so it is only as fresh as that check.")
+                    Text("To add one: press and hold the Home Screen, tap +, search Kaggle Monitor. A free Apple ID can't let a widget read the app's data, so the widget asks Kaggle itself with a token you paste in its settings (up to 3 accounts). That token stays on this iPhone.")
                 }
 
                 Section {
