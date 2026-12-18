@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UserNotifications
+import WidgetKit
 #if canImport(BackgroundTasks)
 import BackgroundTasks
 #endif
@@ -22,6 +23,18 @@ enum RowState {
         case .ok: return Theme.done
         case .fail: return Theme.fail
         default: return nil
+        }
+    }
+
+    /// A plain name for the widget: run, queue, ok, fail, idle or off.
+    var key: String {
+        switch self {
+        case .off: return "off"
+        case .idle: return "idle"
+        case .run: return "run"
+        case .queue: return "queue"
+        case .ok: return "ok"
+        case .fail: return "fail"
         }
     }
 
@@ -94,6 +107,43 @@ final class Monitor: ObservableObject {
         if let known { save("known", known) }
         if let lastFull { defaults.set(lastFull, forKey: "lastFull") }
         syncBadge()
+        pushWidget()
+    }
+
+    // MARK: Widget
+
+    private var lastWidgetData: Data?
+
+    /// True when this copy of the app contains the widget extension.
+    var widgetBuiltIn: Bool {
+        guard let dir = Bundle.main.builtInPlugInsURL else { return false }
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        return items.contains { $0.hasSuffix(".appex") }
+    }
+
+    /// Whether the phone let this app share data with its widget (App Group).
+    var widgetStatus: String {
+        if !widgetBuiltIn { return "Not in this build" }
+        return AppGroup.isAvailable ? "Sharing data with the widget" : "App Group not granted"
+    }
+
+    func widgetSnapshot() -> WidgetSnapshot {
+        let s = summary()
+        let rows = accounts.filter { $0.ticked }.map { a -> WidgetRow in
+            let g = data[a.id]?.gpu
+            let st = rowState(a)
+            return WidgetRow(id: a.id, kind: st.key, label: st.label, gpuLeft: g?.left, gpuTotal: g?.total)
+        }
+        return WidgetSnapshot(running: s.running, queued: s.queued, done: s.done, failed: s.failed,
+                              gpuLeft: s.gpuLeft, rows: rows, updated: lastFull ?? .distantPast)
+    }
+
+    func pushWidget(force: Bool = false) {
+        guard let d = try? JSONEncoder().encode(widgetSnapshot()) else { return }
+        if !force && d == lastWidgetData { return }
+        lastWidgetData = d
+        AppGroup.save(d)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func syncBadge() {

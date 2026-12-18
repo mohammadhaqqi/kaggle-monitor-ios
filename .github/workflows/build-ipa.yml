@@ -1,7 +1,9 @@
 name: Build IPA
 
-# Builds the app on a macOS machine and uploads an UNSIGNED .ipa as an artifact.
-# Sideloadly on Windows signs it with your own Apple ID and installs it on the iPhone.
+# Builds the app on a macOS machine and uploads UNSIGNED .ipa files as artifacts:
+#   KaggleMonitor.ipa         the app only (the safe one)
+#   KaggleMonitor-widget.ipa  the app plus a home-screen widget (experimental: needs an App Group)
+# Sideloadly on Windows signs them with your own Apple ID and installs them on the iPhone.
 on:
   push:
     branches: [main]
@@ -21,28 +23,51 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Generate the Xcode project
-        run: xcodegen generate
+      - name: Generate the Xcode projects
+        run: |
+          xcodegen generate --spec project.yml
+          xcodegen generate --spec project-widget.yml
 
-      - name: Build (unsigned)
+      - name: Build the app only (unsigned)
         run: |
           set -o pipefail
           xcodebuild \
-            -project KaggleMonitor.xcodeproj \
-            -scheme KaggleMonitor \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
+            -project KaggleMonitor.xcodeproj -scheme KaggleMonitor \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log
 
-      - name: Package the IPA
+      - name: Build the app with the widget (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project KaggleMonitorWidget.xcodeproj -scheme KaggleMonitor \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build-widget \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build-widget.log
+
+      - name: Put the App Group entitlement into the widget build (ad-hoc signature)
+        run: |
+          APP=build-widget/Build/Products/Release-iphoneos/KaggleMonitor.app
+          ls "$APP/PlugIns"
+          codesign --force --sign - --entitlements Entitlements/Widget.entitlements "$APP/PlugIns/KaggleWidget.appex"
+          codesign --force --sign - --entitlements Entitlements/App.entitlements "$APP"
+          echo "--- app entitlements"
+          codesign -d --entitlements :- "$APP" 2>&1 | head -30
+          echo "--- widget entitlements"
+          codesign -d --entitlements :- "$APP/PlugIns/KaggleWidget.appex" 2>&1 | head -30
+
+      - name: Package the IPAs
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/KaggleMonitor.app Payload/
           zip -qry KaggleMonitor.ipa Payload
-          ls -la KaggleMonitor.ipa
+          rm -rf Payload && mkdir -p Payload
+          cp -R build-widget/Build/Products/Release-iphoneos/KaggleMonitor.app Payload/
+          zip -qry KaggleMonitor-widget.ipa Payload
+          ls -la *.ipa
 
       - uses: actions/upload-artifact@v4
         with:
@@ -50,7 +75,14 @@ jobs:
           path: KaggleMonitor.ipa
 
       - uses: actions/upload-artifact@v4
+        with:
+          name: KaggleMonitor-widget-ipa
+          path: KaggleMonitor-widget.ipa
+
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build-log
-          path: build.log
+          name: build-logs
+          path: |
+            build.log
+            build-widget.log

@@ -61,6 +61,20 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    HStack {
+                        Text("Widget data")
+                        Spacer()
+                        Text(m.widgetStatus)
+                            .foregroundStyle(m.widgetStatus.hasPrefix("Sharing") ? Theme.run : Theme.muted)
+                    }
+                    Button("Update widgets now") { m.pushWidget(force: true) }
+                } header: {
+                    Text("Widgets")
+                } footer: {
+                    Text("To add one: press and hold the Home Screen, tap +, search Kaggle Monitor. The widget shows the numbers from the app's last check, so it is only as fresh as that check.")
+                }
+
+                Section {
                     Toggle("Hide account names", isOn: $m.settings.maskNames)
                 } header: {
                     Text("Privacy")

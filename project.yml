@@ -16,6 +16,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources/KaggleMonitor
+      - path: Shared
       - path: Assets.xcassets
     settings:
       base:
