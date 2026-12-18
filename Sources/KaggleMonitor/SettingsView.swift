@@ -20,6 +20,17 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Picker("Theme", selection: $m.settings.appearance) {
+                        ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("System follows your iPhone: light by day, dark at night if you set Auto in Display & Brightness.")
+                }
+
+                Section {
                     Picker("Check every", selection: $m.settings.intervalMin) {
                         ForEach([5, 10, 15, 30, 60], id: \.self) { Text("\($0) minutes").tag($0) }
                     }
@@ -34,10 +45,19 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Notify me", isOn: $m.settings.notify)
+                    Button("Send a test notification") { m.sendTestNotification() }
+                    if m.notificationsDenied {
+                        Button {
+                            openSystemSettings()
+                        } label: {
+                            Label("Notifications are off for this app. Open iPhone Settings", systemImage: "bell.slash")
+                                .foregroundStyle(Theme.warn)
+                        }
+                    }
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("When a notebook starts running, is queued, finishes or stops. A notebook queued for more than a day is ignored.")
+                    Text("When a notebook starts running, is queued, finishes or stops. Notifications of one account are grouped, and the number on the app icon counts finished or stopped marks you haven't seen. A notebook queued for more than a day is ignored.")
                 }
 
                 Section {
@@ -71,7 +91,6 @@ struct SettingsView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Theme.kaggle)
+        .themed()
     }
 }

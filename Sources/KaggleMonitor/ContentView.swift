@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct AccountRef: Identifiable {
     let id: Int
@@ -13,6 +16,19 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
+                if m.notificationsDenied && m.settings.notify {
+                    Section {
+                        Button {
+                            openSystemSettings()
+                        } label: {
+                            Label("Notifications are off for this app. Tap to turn them on.", systemImage: "bell.slash")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.warn)
+                        }
+                    }
+                    .listRowBackground(Theme.card)
+                }
+
                 Section {
                     SummaryCard()
                 }
@@ -70,9 +86,15 @@ struct ContentView: View {
                 SettingsView().environmentObject(m)
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Theme.kaggle)
+        .themed()
     }
+}
+
+/// Opens this app's page in the iPhone Settings app.
+func openSystemSettings() {
+    #if canImport(UIKit)
+    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    #endif
 }
 
 struct SummaryCard: View {

@@ -93,6 +93,33 @@ final class Monitor: ObservableObject {
         save("alerts", alerts)
         if let known { save("known", known) }
         if let lastFull { defaults.set(lastFull, forKey: "lastFull") }
+        syncBadge()
+    }
+
+    private func syncBadge() {
+        Notifier.setBadge(settings.notify ? alerts.count : 0)
+    }
+
+    // MARK: Notification permission and test
+
+    /// True when the user turned notifications off for this app in iPhone Settings.
+    @Published var notificationsDenied = false
+
+    func refreshNotificationStatus() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            let denied = s.authorizationStatus == .denied
+            Task { @MainActor in self.notificationsDenied = denied }
+        }
+    }
+
+    func sendTestNotification() {
+        Notifier.requestPermission()
+        Notifier.post(title: "✓ Finished: Example notebook", body: "Account 1 · complete",
+                      url: "https://www.kaggle.com/", thread: "test")
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            refreshNotificationStatus()
+        }
     }
 
     private func settingsChanged(_ old: AppSettings) {
@@ -110,6 +137,7 @@ final class Monitor: ObservableObject {
     func start() {
         applyKeepAwake()
         if settings.notify { Notifier.requestPermission() }
+        refreshNotificationStatus()
         guard loop == nil else { return }
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -142,6 +170,7 @@ final class Monitor: ObservableObject {
             scheduleRefresh()
         case .active:
             applyKeepAwake()
+            refreshNotificationStatus()
             start()
         default:
             break
@@ -316,7 +345,8 @@ final class Monitor: ObservableObject {
         guard settings.notify else { return }
         // Notifications can't be tapped to reveal a name: with hidden names they say only the number.
         let who = settings.maskNames ? "Account \(acc.id)" : "Account \(acc.id) · \(displayName(acc))"
-        Notifier.post(title: title, body: "\(who) · \(detail)", url: "https://www.kaggle.com/code/\(k.ref)")
+        Notifier.post(title: title, body: "\(who) · \(detail)", url: "https://www.kaggle.com/code/\(k.ref)",
+                      thread: "account-\(acc.id)")
     }
 
     // MARK: Accounts

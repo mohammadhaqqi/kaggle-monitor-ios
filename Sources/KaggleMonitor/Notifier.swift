@@ -10,14 +10,21 @@ enum Notifier {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    static func post(title: String, body: String, url: String) {
+    /// `thread` groups the notifications of one account together on the lock screen.
+    static func post(title: String, body: String, url: String, thread: String = "kaggle") {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        content.threadIdentifier = thread
         content.userInfo = ["url": url]
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
+    }
+
+    /// The number on the app icon: finished / stopped marks you haven't looked at yet.
+    static func setBadge(_ count: Int) {
+        UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
     }
 }
 

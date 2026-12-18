@@ -27,8 +27,7 @@ struct AccountDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Theme.kaggle)
+        .themed()
     }
 
     @ViewBuilder
@@ -76,7 +75,7 @@ struct AccountDetailView: View {
                     .foregroundStyle(Theme.muted)
             }
             ProgressView(value: q.total > 0 ? q.used / q.total : 0)
-                .tint(label == "GPU" ? Theme.quotaColor(left: q.left) : Color(hex: 0xB29CF0))
+                .tint(label == "GPU" ? Theme.quotaColor(left: q.left) : Theme.tpu)
         }
         .padding(.vertical, 2)
     }

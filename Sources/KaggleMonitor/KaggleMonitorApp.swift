@@ -15,6 +15,7 @@ struct KaggleMonitorApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(monitor)
+                .preferredColorScheme(monitor.settings.appearance.scheme)
                 .onAppear { monitor.start() }
         }
         .onChange(of: phase) { _, newPhase in

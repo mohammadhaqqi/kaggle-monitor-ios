@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // MARK: - Data
 
@@ -42,6 +43,29 @@ struct Mark: Codable, Equatable {
     var at: Date
 }
 
+enum Appearance: String, Codable, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    /// nil = follow the phone.
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
 struct AppSettings: Codable, Equatable {
     var intervalMin: Int = 5          // how often the ticked accounts are checked
     var gapSeconds: Double = 3        // pause between two accounts
@@ -49,6 +73,25 @@ struct AppSettings: Codable, Equatable {
     var maskNames: Bool = true        // names blurred until revealed
     var keepAwake: Bool = false       // keep the screen on while the app is open
     var bgRefresh: Bool = true        // ask iOS for background refreshes (iOS decides when)
+    var appearance: Appearance = .system
+
+    enum CodingKeys: String, CodingKey {
+        case intervalMin, gapSeconds, notify, maskNames, keepAwake, bgRefresh, appearance
+    }
+
+    init() {}
+
+    /// Settings saved by an older version have no "appearance": keep everything else as it was.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        intervalMin = try c.decodeIfPresent(Int.self, forKey: .intervalMin) ?? 5
+        gapSeconds = try c.decodeIfPresent(Double.self, forKey: .gapSeconds) ?? 3
+        notify = try c.decodeIfPresent(Bool.self, forKey: .notify) ?? true
+        maskNames = try c.decodeIfPresent(Bool.self, forKey: .maskNames) ?? true
+        keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? false
+        bgRefresh = try c.decodeIfPresent(Bool.self, forKey: .bgRefresh) ?? true
+        appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? .system
+    }
 }
 
 // MARK: - Notebook states

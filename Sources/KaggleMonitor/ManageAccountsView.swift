@@ -78,8 +78,7 @@ struct ManageAccountsView: View {
                 Text("The saved token is deleted from this iPhone. You can add the account again with a token.")
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Theme.kaggle)
+        .themed()
     }
 
     private func row(_ a: Account) -> some View {
@@ -155,8 +154,7 @@ struct TokenFormView: View {
                 if let id = replacingID, let a = m.accounts.first(where: { $0.id == id }) { label = a.label }
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Theme.kaggle)
+        .themed()
     }
 
     private func submit() {
