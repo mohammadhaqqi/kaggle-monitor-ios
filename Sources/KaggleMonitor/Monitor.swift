@@ -128,7 +128,7 @@ final class Monitor: ObservableObject {
     }
 
     func widgetSnapshot() -> WidgetSnapshot {
-        let s = summary()
+        let s = summary
         let rows = accounts.filter { $0.ticked }.map { a -> WidgetRow in
             let g = data[a.id]?.gpu
             let st = rowState(a)
